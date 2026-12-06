@@ -247,6 +247,9 @@ class OfflineService(
 
     override fun dispose() = innen.dispose()
 
+    /** Lesend und fertig gerechnet: geht unverändert an den Server. */
+    override suspend fun getVerlauf(zeitraum: String): String? = innen.getVerlauf(zeitraum)
+
     // ── Lesen ───────────────────────────────────────────────────────────────
 
     override suspend fun getStats(): MedStats = try {

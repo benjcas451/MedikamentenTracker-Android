@@ -49,6 +49,9 @@ Telefon-Emulator die Telefon-App ersetzen. Immer gezielt per
 # Debug-APKs
 ./gradlew :app:assembleDebug :wear:assembleDebug
 
+# Unit-Tests der Handy-App (Ansicht „Verlauf“: Einlesen, Ablauf, Abruf)
+./gradlew :app:testDebugUnitTest
+
 # Release (signiert, falls key.properties vorhanden)
 ./gradlew :app:assembleRelease :wear:assembleRelease
 
@@ -168,6 +171,7 @@ data/AppSettings.kt          Prefs + Flutter-Migration
 data/LocalBackupService.kt   JSON-Backup, Format kompatibel zu iOS/Flutter (Import max. 16 MB)
 wear/WearRequestService.kt   Data-Layer-RPC-Endpunkt für die Uhr
 ui/…                         Compose-UI (Theme, Home, Settings, Dialoge)
+ui/MhVerlauf.kt, MhDiagramm.kt  Ansicht „Verlauf“ (Baustein aus dem Guide)
 ```
 
 **Datenquellen (vom Nutzer wählbar):** Server per mTLS-Client-Zertifikat
@@ -229,6 +233,32 @@ wird über eine Nebendatei mit anschliessendem Umbenennen.
 
 Die Ablage hängt am Zugang (Modus + Basis-URL).
 
+## Ansicht „Verlauf“
+
+Unter „Eintragen | Verlauf“ zeigt die App Diagramme über 7 Tage, 30 Tage,
+6 Monate und 1 Jahr: Gaben pro Tag (gestapelt je Medikament, die fünf
+häufigsten und „Weitere“) und die Anteile je Medikament. **Der Server rechnet
+alles aus, die App zeichnet nur** (Format: `docs/verlauf-vertrag.md` im Repo
+DesignGuide, Version 1). Kommt auf dem Server ein Diagramm dazu, erscheint es
+ohne neues Release. Die „Statistik“ unter „Eintragen“ (aus `?action=stats`)
+bleibt, wie sie war.
+
+- `ui/MhVerlauf.kt`: Modell, Einlesen, Skala und Zahlformat, Zwischenspeicher,
+  Ablauf „Server, sonst letzter Stand“. `ui/MhDiagramm.kt`: Balken, Kurve,
+  Ring, Legende, Hinweis beim Antippen, Werte als Tabelle. Beide Dateien
+  kommen unverändert aus dem Guide-Bausatz (`native/android`).
+- Geladen wird beim Öffnen der Ansicht, beim Wechsel des Zeitraums und über
+  „Aktualisieren“. Nach einem neuen oder gelöschten Eintrag (auch von der Uhr)
+  gilt der gezeigte Verlauf als veraltet und wird beim nächsten Öffnen neu
+  geholt.
+- **Ohne Verbindung** erscheint die zuletzt geladene Antwort des Zeitraums mit
+  „Stand: …“; gibt es keine, ein Satz statt leerer Diagramme. Die Ablage hängt
+  am Zugang (Modus + Basis-URL) und am Zeitraum.
+- **Lokale Datenbank (ohne Server):** fest mitgelieferte Beispielantwort
+  (`assets/verlauf/medikamente-*.json`, erfundene Zahlen), als Beispiel
+  gekennzeichnet. Die App rechnet auch dort nichts selbst.
+- Die Uhr-App hat keinen Verlauf.
+
 ## Watch-Protokoll (Data-Layer-API)
 
 Die Uhr sendet `MessageClient.sendRequest` an den Pfad
@@ -256,6 +286,7 @@ liegen unter `<Basis-URL>api.php`. Alle Antworten JSON.
 | Endpunkt | Zweck |
 |---|---|
 | `GET api.php?action=stats` | Statistik je Zeitraum (today, week, threeWeeks, month) mit total + Zählung je Medikament, plus `last` |
+| `GET api.php?action=verlauf&zeitraum=7t\|30t\|6m\|1j` | Fertig gerechnete Antwort für die Ansicht „Verlauf“ (Verlauf-Vertrag Version 1): Achse, Kennzahlen, Diagramme |
 | `GET api.php?action=list[&limit=N]` | Einträge, neueste zuerst |
 | `GET api.php?action=last` | letzter Eintrag |
 | `POST api.php?action=add` | Eintrag anlegen: `{"medikament": "...", "time": "<ISO8601, optional>"}` |
