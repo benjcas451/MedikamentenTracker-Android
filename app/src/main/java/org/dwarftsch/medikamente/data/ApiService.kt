@@ -151,6 +151,13 @@ class ApiService(
         )
     }
 
+    override suspend fun getVerlauf(zeitraum: String): String {
+        val url = apiUrl("verlauf").newBuilder().addQueryParameter("zeitraum", zeitraum).build()
+        val antwort = send("GET", url) as? JSONObject
+            ?: throw ApiException("Unerwartete Antwort für den Verlauf")
+        return antwort.toString()
+    }
+
     override suspend fun getEntries(limit: Int?): List<MedEntry> {
         val data = send("GET", apiUrl("list", limit)) as? JSONObject
             ?: throw ApiException("Unerwartete Antwort der API.")

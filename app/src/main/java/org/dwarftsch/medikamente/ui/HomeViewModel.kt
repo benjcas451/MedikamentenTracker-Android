@@ -14,11 +14,14 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import org.dwarftsch.medikamente.MedEntry
 import org.dwarftsch.medikamente.MedStats
+import org.dwarftsch.medikamente.data.ApiException
 import org.dwarftsch.medikamente.data.AppSettings
 import org.dwarftsch.medikamente.data.CertSource
 import org.dwarftsch.medikamente.data.MedService
+import org.dwarftsch.medikamente.data.Netzfehler
 import org.dwarftsch.medikamente.data.OfflineService
 import org.dwarftsch.medikamente.data.Verbindungswache
+import org.dwarftsch.medikamente.data.aktuellerZugang
 import org.dwarftsch.medikamente.data.createConfiguredMedService
 import org.dwarftsch.medikamente.data.meldung
 import org.dwarftsch.medikamente.wear.WatchChangeBus
@@ -40,7 +43,17 @@ data class HomeUiState(
     val ausstehend: Int = 0,
     /** IDs, deren Stand noch nicht beim Server ist – die Liste markiert sie. */
     val ausstehendeIds: Set<Long> = emptySet(),
+    /** Gewählter Zeitraum der Ansicht „Verlauf“. */
+    val verlaufZeitraum: String = "30t",
+    /**
+     * Zustand der Ansicht „Verlauf“; null, solange noch nichts geladen ist
+     * oder die Einträge seither neu geladen wurden (dann kann er veraltet sein).
+     */
+    val verlauf: VerlaufZustand? = null,
 )
+
+/** Zeiträume der Ansicht „Verlauf“, wie der Server sie kennt. */
+val VERLAUF_ZEITRAEUME = listOf("7t", "30t", "6m", "1j")
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -67,6 +80,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private var zustandBeobachter: Job? = null
 
     private val wache = Verbindungswache(application)
+
+    /** Letzte Antworten der Ansicht „Verlauf“ je Zugang und Zeitraum. */
+    private val verlaufSpeicher = VerlaufSpeicher(application)
+    private var verlaufLauf: Job? = null
 
     init {
         // Schreibzugriffe der Uhr lösen ein Neuladen aus.
@@ -122,7 +139,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun aktualisieren() {
         val aktiverService = service ?: return
-        state.value = state.value.copy(laedt = true, fehler = null)
+        // Neuer Zugang, neuer Eintrag, Änderung von der Uhr, wieder Netz: der
+        // gezeigte Verlauf passt nicht mehr. Die Ansicht lädt ihn neu, sobald
+        // sie (wieder) offen ist.
+        verlaufLauf?.cancel()
+        state.value = state.value.copy(laedt = true, fehler = null, verlauf = null)
         viewModelScope.launch {
             // Erst das Liegengebliebene loswerden, dann laden: sonst zeigte die
             // Liste einen Serverstand ohne die eigenen Einträge.
@@ -147,6 +168,48 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
     }
+
+    // --- Verlauf -------------------------------------------------------------
+
+    fun setzeVerlaufZeitraum(zeitraum: String) {
+        if (zeitraum !in VERLAUF_ZEITRAEUME) return
+        state.value = state.value.copy(verlaufZeitraum = zeitraum)
+        ladeVerlauf()
+    }
+
+    /**
+     * Holt die fertig gerechnete Antwort vom Server und zeigt sie. Die App
+     * rechnet nichts selbst:
+     * - Lokale Datenbank: fest mitgelieferte Beispielantwort, als Beispiel gekennzeichnet.
+     * - Ohne Verbindung: letzte geladene Antwort dieses Zeitraums mit „Stand: …“.
+     */
+    fun ladeVerlauf() {
+        val aktiverService = service ?: return
+        val zeitraum = state.value.verlaufZeitraum
+        verlaufLauf?.cancel()
+        state.value = state.value.copy(verlauf = VerlaufZustand.Laedt)
+        verlaufLauf = viewModelScope.launch {
+            val zugang = aktuellerZugang(settings)
+            val zustand = if (zugang == null) {
+                beispielVerlauf(beispielText(zeitraum))
+            } else {
+                ladeVerlaufVomServer(
+                    // Schlüssel je Zugang, damit nach einem Serverwechsel kein fremder Stand erscheint.
+                    schluessel = "${zugang.hashCode()}/$zeitraum",
+                    ablage = verlaufSpeicher,
+                    istNetzfehler = { Netzfehler.aus(it) != null },
+                    fehlertext = { it.meldung() },
+                ) {
+                    aktiverService.getVerlauf(zeitraum) ?: throw ApiException("Diese Datenquelle liefert keinen Verlauf.")
+                }
+            }
+            state.value = state.value.copy(verlauf = zustand)
+        }
+    }
+
+    private fun beispielText(zeitraum: String): String? = runCatching {
+        getApplication<Application>().assets.open("verlauf/medikamente-$zeitraum.json").bufferedReader().use { it.readText() }
+    }.getOrNull()
 
     /** Wählt den Zeitpunkt der Eingabe („Andere Zeit“); null = „Jetzt“. */
     fun setzeEigeneZeit(zeit: LocalDateTime?) {
