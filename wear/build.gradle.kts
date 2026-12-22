@@ -40,8 +40,8 @@ android {
         // waehrend die Handy-App auf 37 ging.
         targetSdk = 37
         versionCode = wearVersionCodeOffset +
-            ((findProperty("buildNumber") as String?)?.toIntOrNull() ?: 9)
-        versionName = "2.2.0"
+            ((findProperty("buildNumber") as String?)?.toIntOrNull() ?: 10)
+        versionName = "2.2.1"
     }
 
     signingConfigs {

@@ -238,8 +238,9 @@ Die Ablage hängt am Zugang (Modus + Basis-URL).
 Unter „Eintragen | Verlauf“ zeigt die App Diagramme über 7 Tage, 30 Tage,
 6 Monate und 1 Jahr: Gaben pro Tag (gestapelt je Medikament, die fünf
 häufigsten und „Weitere“) und die Anteile je Medikament. **Der Server rechnet
-alles aus, die App zeichnet nur** (Format: `docs/verlauf-vertrag.md` im Repo
-DesignGuide, Version 1). Kommt auf dem Server ein Diagramm dazu, erscheint es
+alles aus, die App zeichnet nur** (Format:
+[`docs/verlauf-vertrag.md`](docs/verlauf-vertrag.md), Version 1).
+Kommt auf dem Server ein Diagramm dazu, erscheint es
 ohne neues Release. Die „Statistik“ unter „Eintragen“ (aus `?action=stats`)
 bleibt, wie sie war.
 
@@ -296,6 +297,24 @@ liegen unter `<Basis-URL>api.php`. Alle Antworten JSON.
 Eintrag: `id`, `medikament` (Freitext), `time` (ISO 8601). Fehler:
 `{"error": "..."}` mit passendem HTTP-Status. Die lokale Tabelle
 `entries(id, medikament, time)` spiegelt exakt dieses Modell.
+
+Die App nutzt alle Aufrufe außer `last`; der ist für andere Programme da (z. B. Home Assistant).
+Grenzen des Servers: `medikament` nicht leer und höchstens 200 Zeichen, `limit` 1 bis 1000.
+
+### Eigenen Server einrichten
+
+Die Server-Seite gehört nicht zu diesem Repo. Wer einen eigenen Server betreiben will, braucht HTTPS, PHP und
+MariaDB/MySQL, diese Tabelle und eine `api.php`, die die Aufrufe oben beantwortet und den Header `X-API-Key`
+prüft (sonst `401`). Dieselbe Anleitung steht in der App unter Einstellungen → „Aufbau API“ und
+„Aufbau Datenbank“.
+
+```sql
+CREATE TABLE entries (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  medikament VARCHAR(200) NOT NULL,
+  time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP  -- UTC
+) CHARACTER SET utf8mb4;
+```
 
 ## Design-System „Minze & Honig“ 2.0
 
